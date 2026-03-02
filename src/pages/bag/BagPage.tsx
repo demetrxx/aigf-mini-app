@@ -1,15 +1,20 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import TelegramWebApp from '@twa-dev/sdk';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useOutletContext } from 'react-router-dom';
 
 import { createPlanInvoice } from '@/api/payments';
 import { getPlans } from '@/api/plans';
+import {
+  CheckIcon,
+  MinusIcon,
+  TgStarIcon,
+  TgStarWhiteIcon,
+} from '@/assets/icons';
 import airIcon from '@/assets/mini/air.png';
-import cameraIcon from '@/assets/mini/camera.png';
-import fuelIcon from '@/assets/mini/fuel.png';
-import heartIcon from '@/assets/mini/heart.png';
+import { PlanFeaturesA, PlanFeaturesB } from '@/common/consts';
 import { type IPlan, PlanPeriod, PlanType } from '@/common/types';
-import { Text } from '@/components';
+import { Card, Loader, Typography } from '@/components';
 import { useLaunchParams } from '@/context/LaunchParamsContext';
 import { useUser } from '@/context/UserContext';
 
@@ -53,8 +58,35 @@ function getRemainingLabel(subscribedUntil?: string | null) {
   };
 }
 
+function getDefaultPlan(plans: IPlan[]) {
+  return plans.find((plan) => plan.isRecommended) ?? plans[0];
+}
+
+function getPlanDays(plan: IPlan) {
+  const count = Math.max(1, plan.periodCount ?? 1);
+  switch (plan.period) {
+    case PlanPeriod.Day:
+      return count;
+    case PlanPeriod.Month:
+      return count * 30;
+    case PlanPeriod.Year:
+      return count * 365;
+    default:
+      return count;
+  }
+}
+
+function getDailyPrice(plan: IPlan) {
+  return plan.price / getPlanDays(plan);
+}
+
+type LayoutOutletContext = {
+  setBagUpgradeAction: (action: (() => void) | null) => void;
+};
+
 export function BagPage() {
   const { user } = useUser();
+  const { setBagUpgradeAction } = useOutletContext<LayoutOutletContext>();
   const launchParams = useLaunchParams();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -86,7 +118,7 @@ export function BagPage() {
       if (current && plans.some((plan) => plan.id === current)) {
         return current;
       }
-      return plans[0].id;
+      return getDefaultPlan(plans)?.id ?? null;
     });
   }, [plans]);
 
@@ -101,30 +133,58 @@ export function BagPage() {
   }, [queryClient]);
 
   const selectedPlan = useMemo(
-    () => plans.find((plan) => plan.id === selectedId) ?? plans[0],
+    () => plans.find((plan) => plan.id === selectedId) ?? getDefaultPlan(plans),
     [plans, selectedId],
   );
+  const selectedPlanIndex = useMemo(() => {
+    if (!selectedPlan) return 0;
+    const index = plans.findIndex((plan) => plan.id === selectedPlan.id);
+    return index >= 0 ? index : 0;
+  }, [plans, selectedPlan]);
+  const firstPlanDailyPrice = useMemo(
+    () => (plans.length ? getDailyPrice(plans[0]) : 0),
+    [plans],
+  );
+  const activeFeatures = useMemo(() => {
+    const activeA = new Set<number>();
+    const activeB = new Set<number>();
+
+    if (selectedPlanIndex === 0) {
+      activeA.add(0);
+      activeA.add(1);
+      activeB.add(0);
+      activeB.add(2);
+    } else if (selectedPlanIndex === 1) {
+      activeA.add(0);
+      activeA.add(1);
+      activeB.add(0);
+      activeB.add(1);
+      activeB.add(2);
+      activeB.add(3);
+    } else if (selectedPlanIndex === 2) {
+      activeA.add(0);
+      activeA.add(1);
+      activeA.add(2);
+      activeB.add(0);
+      activeB.add(1);
+      activeB.add(2);
+      activeB.add(3);
+      activeB.add(4);
+    } else {
+      PlanFeaturesA.forEach((_, index) => activeA.add(index));
+      PlanFeaturesB.forEach((_, index) => activeB.add(index));
+    }
+
+    return { activeA, activeB };
+  }, [selectedPlanIndex]);
 
   const remaining = getRemainingLabel(user?.subscribedUntil);
 
-  const featureItems = useMemo(() => {
-    const airAmount = selectedPlan?.air ?? 0;
-    return [
-      { icon: fuelIcon, text: 'Unlimited fuel' },
-      { icon: cameraIcon, text: 'All images without blur' },
-      { icon: airIcon, text: `${airAmount} AIR` },
-      { icon: heartIcon, text: 'Advanced roleplay' },
-    ];
-  }, [selectedPlan?.air]);
-
-  const handleSubscribe = () => {
+  const handleSubscribe = useCallback(() => {
     if (!selectedPlan) return;
     void (async () => {
       try {
-        const invoiceLink = await createPlanInvoice(
-          selectedPlan.id,
-          launchParams,
-        );
+        const invoiceLink = await createPlanInvoice(selectedPlan.id, launchParams);
         TelegramWebApp.openInvoice(invoiceLink, (status) => {
           if (status === 'paid') {
             queryClient.invalidateQueries({ queryKey: ['me'] });
@@ -134,94 +194,236 @@ export function BagPage() {
         console.error(err);
       }
     })();
-  };
+  }, [launchParams, queryClient, selectedPlan]);
+
+  useEffect(() => {
+    setBagUpgradeAction(() => handleSubscribe);
+    return () => {
+      setBagUpgradeAction(null);
+    };
+  }, [handleSubscribe, setBagUpgradeAction]);
 
   return (
     <div className={s.container}>
-      <div className={s.statusCard}>
-        <div>
-          <div className={s.statusTitle}>Your plan</div>
-          <div className={s.statusValue}>
-            {remaining.active ? 'Subscribed' : ''}
+      {remaining.active && (
+        <Card className={s.statusCard}>
+          <div>
+            <Typography as="div" variant="body-sm" className={s.statusTitle}>
+              Your plan
+            </Typography>
+            <Typography as="div" variant="heading-sm" className={s.statusValue}>
+              {remaining.active ? 'Subscribed' : ''}
+            </Typography>
           </div>
-        </div>
-        <div className={s.statusDate}>{remaining.label}</div>
-      </div>
+          <Typography as="div" variant="body-sm" className={s.statusDate}>
+            {remaining.label}
+          </Typography>
+        </Card>
+      )}
 
-      {isLoading ? (
-        <Text variant="span" center>
-          Loading...
-        </Text>
-      ) : null}
+      {isLoading ? <Loader /> : null}
       {isError ? (
-        <Text variant="span">
+        <Typography variant="body-md">
           {error instanceof Error ? error.message : 'Failed to load plans'}
-        </Text>
+        </Typography>
       ) : null}
 
       {!isLoading && !isError ? (
         <>
           <div className={s.plans}>
-            {plans.map((plan) => (
-              <div
-                key={plan.id}
-                className={`${s.planCard} ${
-                  plan.id === selectedId ? s.selected : ''
-                } ${plan.isRecommended ? s.recommended : ''}`}
-                onClick={() => setSelectedId(plan.id)}
-              >
-                {plan.isRecommended ? (
-                  <span className={s.recommendedBadge}>Most Popular</span>
-                ) : null}
-                <div className={s.planContent}>
-                  <div className={s.planRow}>
-                    <span className={s.planPeriod}>{formatPeriod(plan)}</span>
-                    <span className={s.air}>
-                      + {plan.air}
-                      <img
-                        className={s.airIcon}
-                        src={airIcon}
-                        alt="air"
-                        draggable={false}
-                      />
-                    </span>
-                  </div>
-                  <div className={s.planRow}>
-                    <div className={s.planPriceRow}>
-                      <span className={s.priceAmount}>{plan.price}</span>
-                      <span className={s.star}>⭐️</span>
+            {plans.map((plan, index) => {
+              const currentDailyPrice = getDailyPrice(plan);
+              const dailyPriceLabel = Math.max(
+                1,
+                Math.round(currentDailyPrice),
+              );
+              const savePercent =
+                index === 0 || firstPlanDailyPrice <= 0
+                  ? 0
+                  : Math.max(
+                      0,
+                      Math.round(
+                        (1 - currentDailyPrice / firstPlanDailyPrice) * 100,
+                      ),
+                    );
+
+              return (
+                <Card
+                  key={plan.id}
+                  className={`${s.planCard} ${plan.id === selectedId ? s.selected : ''}`}
+                  variant={plan.isRecommended ? 'accent' : 'neutral'}
+                  onClick={() => setSelectedId(plan.id)}
+                >
+                  <div className={s.planLeft}>
+                    <div className={s.selectIndicator}>
+                      <span className={s.selectIndicatorDot} />
                     </div>
-                    <span className={s.planDuration}>
-                      / {formatPeriod(plan)}
-                    </span>
+                    <div className={s.planRows}>
+                      <div className={s.planRowTop}>
+                        <Typography
+                          as="span"
+                          variant="body-sm"
+                          family="brand"
+                          weight={500}
+                          className={s.planPeriod}
+                        >
+                          {formatPeriod(plan)}
+                        </Typography>
+                        <span className={s.airRow}>
+                          <Typography
+                            as="span"
+                            variant="body-sm"
+                            family="system"
+                            weight={600}
+                            className={s.airText}
+                          >
+                            +
+                          </Typography>
+                          <img
+                            className={s.airIcon}
+                            src={airIcon}
+                            alt="air"
+                            draggable={false}
+                          />
+                          <Typography
+                            as="span"
+                            variant="body-sm"
+                            family="system"
+                            weight={600}
+                            className={s.airText}
+                          >
+                            {plan.air} AIR
+                          </Typography>
+                        </span>
+                      </div>
+                      <div className={s.planRowBottom}>
+                        <TgStarWhiteIcon width={16} height={16} />
+                        <Typography
+                          as="span"
+                          variant="caption"
+                          family="system"
+                          weight={600}
+                          className={s.dailyPrice}
+                        >
+                          {dailyPriceLabel} / day
+                        </Typography>
+                        {index > 0 ? (
+                          <Typography
+                            as="span"
+                            variant="caption"
+                            family="system"
+                            weight={600}
+                            className={s.save}
+                          >
+                            SAVE {savePercent}%
+                          </Typography>
+                        ) : null}
+                        {plan.isRecommended ? (
+                          <span className={s.recommendedBadge}>
+                            <Typography
+                              as="span"
+                              variant="caption"
+                              family="brand"
+                              weight={500}
+                              className={s.recommendedBadgeText}
+                            >
+                              most popular
+                            </Typography>
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div className={s.radio}>
-                  <span className={s.radioDot} />
-                </div>
-              </div>
-            ))}
+                  <div className={s.planRight}>
+                    <TgStarIcon width={20} height={20} />
+                    <Typography
+                      as="span"
+                      variant="body-md"
+                      family="system"
+                      weight={600}
+                      className={s.priceAmount}
+                    >
+                      {plan.price}
+                    </Typography>
+                  </div>
+                </Card>
+              );
+            })}
           </div>
 
           {selectedPlan ? (
-            <ul className={s.features}>
-              {featureItems.map((feature) => (
-                <li key={feature.text} className={s.featureItem}>
-                  <img
-                    src={feature.icon}
-                    alt=""
-                    className={s.featureIcon}
-                    draggable={false}
-                  />
-                  <span>{feature.text}</span>
-                </li>
-              ))}
-            </ul>
+            <div className={s.featuresGrid}>
+              <div className={s.featuresColumnA}>
+                {PlanFeaturesA.map((feature, index) => {
+                  const isActive = activeFeatures.activeA.has(index);
+                  return (
+                    <div
+                      key={`feature-a-${index}`}
+                      className={`${s.featureItem} ${isActive ? s.featureActive : s.featureInactive}`}
+                    >
+                      {isActive ? (
+                        <CheckIcon
+                          width={16}
+                          height={16}
+                          className={s.featureIcon}
+                        />
+                      ) : (
+                        <MinusIcon
+                          width={16}
+                          height={16}
+                          className={s.featureIcon}
+                        />
+                      )}
+                      <Typography
+                        as="span"
+                        variant="body-md"
+                        family="system"
+                        weight={600}
+                        className={s.featureText}
+                      >
+                        {feature}
+                      </Typography>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className={s.featuresColumnB}>
+                {PlanFeaturesB.map((feature, index) => {
+                  const isActive = activeFeatures.activeB.has(index);
+                  return (
+                    <div
+                      key={`feature-b-${index}`}
+                      className={`${s.featureItem} ${isActive ? s.featureActive : s.featureInactive}`}
+                    >
+                      {isActive ? (
+                        <CheckIcon
+                          width={16}
+                          height={16}
+                          className={s.featureIcon}
+                        />
+                      ) : (
+                        <MinusIcon
+                          width={16}
+                          height={16}
+                          className={s.featureIcon}
+                        />
+                      )}
+                      <Typography
+                        as="span"
+                        variant="body-md"
+                        family="system"
+                        weight={600}
+                        className={s.featureText}
+                      >
+                        {feature}
+                      </Typography>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           ) : null}
 
-          <button className={s.subscribeButton} onClick={handleSubscribe}>
-            {remaining.active ? 'Extend' : 'Subscribe'}
-          </button>
         </>
       ) : null}
     </div>

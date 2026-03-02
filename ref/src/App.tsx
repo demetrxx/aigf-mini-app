@@ -93,7 +93,7 @@ function AppContent() {
 
   // Extract and cache bot ID on initial load
   useEffect(() => {
-    const botParam = new URLSearchParams(window.location.search).get('bot') || 'aigf';
+    const botParam = new URLSearchParams(window.location.search).get('bot') || 'aera';
     sessionStorage.setItem('activeBotId', botParam);
   }, []);
 

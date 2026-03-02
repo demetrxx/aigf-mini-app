@@ -2,7 +2,7 @@ import { createContext, useContext, useMemo, useState } from 'react';
 
 import type { LaunchParams } from '@/common/types';
 
-const STORAGE_KEY = 'aigf_launch_params';
+const STORAGE_KEY = 'aera_launch_params';
 
 type LaunchParamsContextValue = {
   params: LaunchParams;

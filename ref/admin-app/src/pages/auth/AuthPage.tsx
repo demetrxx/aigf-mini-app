@@ -82,7 +82,7 @@ export function AuthPage() {
                   <Input
                     id="signin-email"
                     type="email"
-                    placeholder="you@aigfonline.com"
+                    placeholder="you@aeraonline.com"
                     autoComplete="email"
                     value={signInValues.email}
                     onChange={(event) =>

@@ -85,7 +85,7 @@ const requestHandler = async (
     // Use cached bot ID from sessionStorage for better performance
     const botParam = sessionStorage.getItem('activeBotId') ||
                      new URLSearchParams(window.location.search).get('bot') ||
-                     'aigf';
+                     'aera';
     if (!request.params) {
       request.params = {};
     }

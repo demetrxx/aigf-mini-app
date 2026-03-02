@@ -1,5 +1,5 @@
 project:
-  name: aigf-miniapp
+  name: aera-miniapp
   type: spa
   language: typescript
   framework: react

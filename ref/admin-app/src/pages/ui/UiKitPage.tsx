@@ -170,7 +170,7 @@ export function UiKitPage() {
               <Input
                 id="project-email"
                 type="email"
-                placeholder="you@aigfonline.com"
+                placeholder="you@aeraonline.com"
                 invalid
                 fullWidth
               />

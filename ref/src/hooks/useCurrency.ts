@@ -1,11 +1,9 @@
 import { useMemo, useSyncExternalStore } from 'react';
-
-import aigfLoadingBG from '../assets/backgrounds/aigf-loading.jpg';
-import ballHeaderIcon from '../assets/header/ball.png';
-import airIcon from '../assets/icons/air.png';
 import ballIcon from '../assets/icons/ball.png';
+import airIcon from '../assets/icons/air.png';
 import ballLoadingIcon from '../assets/loading/loadingIcon.png';
-
+import ballHeaderIcon from '../assets/header/ball.png';
+import aeraLoadingBG from '../assets/backgrounds/aera-loading.jpg';
 
 interface CurrencyConfig {
   icon: string;
@@ -29,20 +27,20 @@ const subscribe = (callback: () => void) => {
 };
 
 const getActiveBotId = () => {
-  if (typeof window === 'undefined') return 'aigf';
+  if (typeof window === 'undefined') return 'aera';
 
   // Try sessionStorage first (faster)
   const stored = sessionStorage.getItem('activeBotId');
   if (stored) return stored;
 
   // Fallback to URL (fixes race condition on initial load)
-  const urlParam = new URLSearchParams(window.location.search).get('aigf');
-  return urlParam || 'aigf';
+  const urlParam = new URLSearchParams(window.location.search).get('aera');
+  return urlParam || 'aera';
 };
 
 export const useCurrency = (): CurrencyConfig => {
   // Use useSyncExternalStore to reactively track sessionStorage changes
-  const botId = useSyncExternalStore(subscribe, getActiveBotId, () => 'aigf');
+  const botId = useSyncExternalStore(subscribe, getActiveBotId, () => 'aera');
 
   return useMemo(() => {
     if (botId === 'main') {
@@ -59,7 +57,7 @@ export const useCurrency = (): CurrencyConfig => {
 
     }
 
-    // Default for 'aigf' and any other bot
+    // Default for 'aera' and any other bot
     return {
       icon: airIcon,
       loadingIcon: airIcon,
@@ -69,7 +67,7 @@ export const useCurrency = (): CurrencyConfig => {
       namePrefixed: '$AIR',
       displayName: 'Aera',
       animationClass: 'air',
-      loadingBackground: aigfLoadingBG,
+      loadingBackground: aeraLoadingBG,
       showLoadingIcon: false,
       showLoadingText: false,
       showLoadingLinks: false,
